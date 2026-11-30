@@ -103,7 +103,7 @@ def test_dockerfile_uses_a_pinned_unprivileged_image_and_a_numeric_user() -> Non
 
     image = re.search(r"^FROM (\S+) AS runtime", dockerfile, re.M)
     assert image is not None
-    assert image.group(1).startswith("nginxinc/nginx-unprivileged:")
+    assert image.group(1).startswith("ghcr.io/nginx/nginx-unprivileged:")
     assert not image.group(1).split("@")[0].endswith((":latest", ":alpine"))  # a version tag
     # ...and the digest is enforced, not just mentioned in a comment.
     assert re.fullmatch(r"[^@]+@sha256:[0-9a-f]{64}", image.group(1))
@@ -119,8 +119,7 @@ def test_dockerfile_uses_a_pinned_unprivileged_image_and_a_numeric_user() -> Non
 def test_runtime_package_fixes_are_narrow_minimum_versions() -> None:
     """The runtime stage may only raise named Alpine packages to a minimum version.
 
-    The pinned base image predates seven Alpine security fixes (Trivy, runs #47 and #53;
-    libexpat for PR #37), so the Dockerfile installs them on top. A blanket `apk upgrade`
+    The Dockerfile applies targeted Alpine fixes reported by Trivy. A blanket `apk upgrade`
     could replace the image's nginx.org build of nginx with Alpine's own `nginx` package,
     and an exact `=` pin breaks as soon as Alpine publishes the next revision. Remove the
     expected set together with the Dockerfile step once the pinned digest contains these
@@ -145,6 +144,8 @@ def test_runtime_package_fixes_are_narrow_minimum_versions() -> None:
         "curl": "8.23.0-r0",
         "libcurl": "8.23.0-r0",
         "libexpat": "2.10.0-r0",
+        "libxml2": "2.13.9-r3",
+        "libxslt": "1.1.43-r4",
         "musl": "1.2.6-r3",
         "musl-utils": "1.2.6-r3",
         "zlib": "1.3.2-r1",

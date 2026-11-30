@@ -30,27 +30,23 @@ RUN npm run build
 # /tmp. nginx 1.30 (stable line) on Alpine 3.24; it replaced 1.27.5 on Alpine
 # 3.21, whose OS packages lacked published security fixes. Multi-arch
 # (amd64/arm64).
-# The digest below is enforced: it is the multi-arch index digest of the
-# 1.30.6-alpine tag, confirmed against the Docker Hub registry (the manifest's
-# Docker-Content-Digest header, and the SHA-256 of the index body itself).
-# The tag stays for readability. To update, resolve the new tag's index digest
-# from the registry and replace both together.
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS runtime
+# The tag and digest identify the same multi-arch index in the maintained
+# upstream registry. Update both together; keep the stable Alpine variant.
+FROM ghcr.io/nginx/nginx-unprivileged:1.30.8-alpine@sha256:00dd7b9d89a7683b2681184cbaa9535aa98d93d3a138ddd9ad323a16f000e35c AS runtime
 
 # The build steps below need root; the final USER drops back to 101.
 USER root
 
-# Alpine v3.24 security fixes the pinned base image predates (Trivy, runs #47
-# and #53; libexpat for PR #37). Only these seven packages change, from the
-# image's own v3.24 repositories; each ">=" is a floor, so the build fails
-# instead of shipping an older one. nginx itself (an nginx.org build) is
-# deliberately not upgraded.
-# Remove this step once the pinned digest already contains these versions.
+# Apply targeted Alpine v3.24 fixes, including libxml2 and libxslt from
+# the November Trivy scans. Keep version floors instead of blanket upgrades
+# so the nginx.org build of nginx remains supplied by the pinned image.
 RUN apk add --no-cache \
         "brotli-libs>=1.2.1-r0" \
         "curl>=8.23.0-r0" \
         "libcurl>=8.23.0-r0" \
         "libexpat>=2.10.0-r0" \
+        "libxml2>=2.13.9-r3" \
+        "libxslt>=1.1.43-r4" \
         "musl>=1.2.6-r3" \
         "musl-utils>=1.2.6-r3" \
         "zlib>=1.3.2-r1"

@@ -1,8 +1,7 @@
 """Static checks on the Debian package floors in the two Python runtime images.
 
-The `python:3.12-slim` base shipped apt and libapt-pkg7.0 3.0.3 (CVE-2026-109518, HIGH; Trivy,
-Security scanning #130), so both runtime stages upgrade exactly those two packages and then
-require at least 3.0.4. The checks make the build fail instead of shipping an older version.
+Both Python runtime stages apply targeted Debian fixes for apt, zlib, and libzstd.
+Version floors make the build fail instead of shipping an older version.
 
 Regressions covered: the step being dropped, widened into a full upgrade (which would change
 unrelated packages), losing a version check or the cleanup, or moving after the switch to the
@@ -15,14 +14,19 @@ serves the fixed version, and Trivy's verdict, are checked by the CI image scan.
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCKERFILES = ["Dockerfile", "frontend/streamlit/Dockerfile"]
-PACKAGES = ["apt", "libapt-pkg7.0"]
-FLOOR = "3.0.4"
+FLOORS = {
+    "apt": "3.0.4",
+    "libapt-pkg7.0": "3.0.4",
+    "zlib1g": "1:1.3.dfsg+really1.3.1-1+deb13u1",
+    "libzstd1": "1.5.7+dfsg-1+deb13u1",
+}
 
 
 def _runtime_stage(dockerfile: str) -> str:
@@ -44,34 +48,36 @@ def _apt_step(runtime: str) -> str:
 
 
 @pytest.mark.parametrize("dockerfile", DOCKERFILES)
-def test_the_runtime_stage_upgrades_only_apt_and_libapt(dockerfile: str) -> None:
+def test_the_runtime_stage_upgrades_only_the_required_packages(dockerfile: str) -> None:
     runtime = _runtime_stage(dockerfile)
     step = _apt_step(runtime)
 
     assert "apt-get update" in step
-    assert "--only-upgrade apt libapt-pkg7.0" in step
+    install = next(part for part in step.split("&&") if "apt-get install" in part)
+    args = shlex.split(install)
+    assert set(args[args.index("--only-upgrade") + 1 :]) == set(FLOORS)
     # Never a blanket upgrade: it would replace unrelated packages of the base image.
     for blanket in ("apt-get upgrade", "apt-get dist-upgrade", "apt-get full-upgrade"):
         assert not any(blanket in run for run in _run_steps(runtime)), blanket
 
 
-@pytest.mark.parametrize("package", PACKAGES)
+@pytest.mark.parametrize(("package", "floor"), FLOORS.items())
 @pytest.mark.parametrize("dockerfile", DOCKERFILES)
-def test_each_package_must_reach_the_floor(dockerfile: str, package: str) -> None:
+def test_each_package_must_reach_the_floor(dockerfile: str, package: str, floor: str) -> None:
     step = _apt_step(_runtime_stage(dockerfile))
 
     installed = f"dpkg-query --show --showformat='${{Version}}' {package}"
     check = f'dpkg --compare-versions "$({installed})"'
-    assert f"{check} ge {FLOOR}" in step
     # Chained with `&&`, so a version below the floor fails the build.
-    assert f"&& {check}" in step
+    command = next(part.strip() for part in step.split("&&")[1:] if check in part)
+    assert shlex.split(command)[-2:] == ["ge", floor]
 
 
 @pytest.mark.parametrize("dockerfile", DOCKERFILES)
 def test_the_package_lists_are_removed_after_the_checks(dockerfile: str) -> None:
     step = _apt_step(_runtime_stage(dockerfile))
 
-    # The last command of the step, so it runs only after both version checks have passed.
+    # The last command of the step, so it runs only after all version checks have passed.
     assert step.endswith("&& rm -rf /var/lib/apt/lists/*")
 
 
