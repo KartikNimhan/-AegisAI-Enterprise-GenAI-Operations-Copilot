@@ -13,7 +13,7 @@
 # image."
 
 # ---- builder -----------------------------------------------------------------
-FROM python:3.12-slim AS builder
+FROM python:3.13-slim AS builder
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -27,7 +27,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev --group frontend
 
 # ---- runtime -------------------------------------------------------------------
-FROM python:3.12-slim AS runtime
+FROM python:3.13-slim AS runtime
 # Debian security fix the base image predates (Trivy, Security scanning #130: CVE-2026-109518 in
 # apt / libapt-pkg7.0 3.0.3). Only these two packages are upgraded, from the image's own Debian
 # repositories (no `apt-get upgrade`); the version checks are a floor, so the build fails instead
